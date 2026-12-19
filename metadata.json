@@ -1,0 +1,6 @@
+{
+  "name": "Rajesh Store",
+  "description": "Monthly GST sales register for Rajesh Store tea leaf business with automatic 2.5% CGST/SGST calculation, HSN 0902 summary, and direct Google Sheets upload for GST return filing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

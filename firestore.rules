@@ -1,0 +1,221 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidSellerProfile(data) {
+      return data.userId == request.auth.uid &&
+             data.businessName is string &&
+             data.businessName.size() >= 1 &&
+             data.businessName.size() <= 120 &&
+             (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 15)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+             data.defaultRate is number &&
+             data.defaultRate >= 0 &&
+             data.defaultRate <= 100000 &&
+             data.billPrefix is string &&
+             data.billPrefix.size() <= 20 &&
+             (!('hsnCode' in data) || (data.hsnCode is string && data.hsnCode.size() <= 16)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSaleEntry(data) {
+      return data.userId == request.auth.uid &&
+             data.monthKey is string &&
+             data.monthKey.size() == 7 &&
+             data.monthKey.matches('^\\d{4}-(0[1-9]|1[0-2])$') &&
+             data.date is string &&
+             data.date.size() == 10 &&
+             data.date.matches('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$') &&
+             data.date[0:7] == data.monthKey &&
+             data.billNo is string &&
+             data.billNo.size() >= 1 &&
+             data.billNo.size() <= 40 &&
+             (!('buyerName' in data) || (data.buyerName is string && data.buyerName.size() <= 100)) &&
+             data.qtyKg is number &&
+             data.qtyKg > 0 &&
+             data.qtyKg <= 1000000 &&
+             data.rate is number &&
+             data.rate > 0 &&
+             data.rate <= 1000000 &&
+             data.taxableAmount is number &&
+             data.taxableAmount >= 0 &&
+             data.taxableAmount <= 1000000000 &&
+             data.cgstAmount is number &&
+             data.cgstAmount >= 0 &&
+             data.cgstAmount <= 100000000 &&
+             data.sgstAmount is number &&
+             data.sgstAmount >= 0 &&
+             data.sgstAmount <= 100000000 &&
+             data.totalAmount is number &&
+             data.totalAmount >= 0 &&
+             data.totalAmount <= 1200000000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'businessName', 'defaultRate', 'billPrefix', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'businessName', 'gstin', 'address', 'defaultRate', 'billPrefix', 'hsnCode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSellerProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidSellerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'businessName', 'gstin', 'address', 'defaultRate', 'billPrefix', 'hsnCode', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /sales/{saleId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(saleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(saleId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'monthKey', 'date', 'billNo', 'qtyKg', 'rate',
+                           'taxableAmount', 'cgstAmount', 'sgstAmount', 'totalAmount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'monthKey', 'date', 'billNo', 'buyerName', 'qtyKg', 'rate',
+                           'taxableAmount', 'cgstAmount', 'sgstAmount', 'totalAmount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSaleEntry(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(saleId) &&
+                         isValidSaleEntry(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'monthKey', 'date', 'billNo', 'buyerName', 'qtyKg', 'rate',
+                           'taxableAmount', 'cgstAmount', 'sgstAmount', 'totalAmount',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(saleId);
+      }
+
+      match /itcMonths/{monthKey} {
+        allow get: if isOwner(userId) && isValidId(userId) && monthKey.matches('^\\d{4}-(0[1-9]|1[0-2])$');
+        allow list: if isOwner(userId);
+
+        allow create, update: if isOwner(userId) &&
+                                 isValidId(userId) &&
+                                 monthKey.matches('^\\d{4}-(0[1-9]|1[0-2])$') &&
+                                 incoming().keys().hasAll([
+                                   'userId', 'monthKey',
+                                   'openingIgst', 'openingCgst', 'openingSgst',
+                                   'rcmTaxableAmount', 'rcmIgstAmount',
+                                   'updatedAt'
+                                 ]) &&
+                                 incoming().keys().hasOnly([
+                                   'userId', 'monthKey',
+                                   'openingIgst', 'openingCgst', 'openingSgst',
+                                   'rcmDate', 'rcmBillNo', 'rcmSupplierName',
+                                   'rcmTaxableAmount', 'rcmIgstAmount', 'rcmNotes',
+                                   'createdAt', 'updatedAt'
+                                 ]) &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().monthKey == monthKey &&
+                                 incoming().openingIgst is number && incoming().openingIgst >= 0 && incoming().openingIgst <= 100000000 &&
+                                 incoming().openingCgst is number && incoming().openingCgst >= 0 && incoming().openingCgst <= 100000000 &&
+                                 incoming().openingSgst is number && incoming().openingSgst >= 0 && incoming().openingSgst <= 100000000 &&
+                                 incoming().rcmTaxableAmount is number && incoming().rcmTaxableAmount >= 0 && incoming().rcmTaxableAmount <= 100000000 &&
+                                 incoming().rcmIgstAmount is number && incoming().rcmIgstAmount >= 0 && incoming().rcmIgstAmount <= 20000000 &&
+                                 (!('rcmDate' in incoming()) || (incoming().rcmDate is string && incoming().rcmDate.size() <= 10)) &&
+                                 (!('rcmBillNo' in incoming()) || (incoming().rcmBillNo is string && incoming().rcmBillNo.size() <= 40)) &&
+                                 (!('rcmSupplierName' in incoming()) || (incoming().rcmSupplierName is string && incoming().rcmSupplierName.size() <= 100)) &&
+                                 (!('rcmNotes' in incoming()) || (incoming().rcmNotes is string && incoming().rcmNotes.size() <= 200)) &&
+                                 (!('createdAt' in incoming()) || (incoming().createdAt is timestamp && incoming().createdAt <= request.time)) &&
+                                 incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && monthKey.matches('^\\d{4}-(0[1-9]|1[0-2])$');
+      }
+
+      match /purchases/{purchaseId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(purchaseId);
+        allow list: if isOwner(userId);
+
+        allow create, update: if isOwner(userId) &&
+                                 isValidId(userId) &&
+                                 isValidId(purchaseId) &&
+                                 incoming().keys().hasAll([
+                                   'userId', 'monthKey', 'supplierName', 'invoiceNo', 'invoiceDate',
+                                   'taxableValue', 'igstAmount', 'cgstAmount', 'sgstAmount', 'invoiceValue',
+                                   'updatedAt'
+                                 ]) &&
+                                 incoming().keys().hasOnly([
+                                   'userId', 'monthKey', 'supplierGstin', 'supplierName',
+                                   'invoiceNo', 'invoiceDate', 'invoiceType', 'placeOfSupply',
+                                   'taxableValue', 'igstAmount', 'cgstAmount', 'sgstAmount', 'invoiceValue',
+                                   'createdAt', 'updatedAt'
+                                 ]) &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().monthKey is string && incoming().monthKey.matches('^\\d{4}-(0[1-9]|1[0-2])$') &&
+                                 incoming().invoiceDate is string && incoming().invoiceDate.matches('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$') &&
+                                 incoming().invoiceDate[0:7] == incoming().monthKey &&
+                                 incoming().supplierName is string && incoming().supplierName.size() >= 1 && incoming().supplierName.size() <= 120 &&
+                                 incoming().invoiceNo is string && incoming().invoiceNo.size() >= 1 && incoming().invoiceNo.size() <= 40 &&
+                                 (!('supplierGstin' in incoming()) || (incoming().supplierGstin is string && incoming().supplierGstin.size() <= 15)) &&
+                                 (!('invoiceType' in incoming()) || (incoming().invoiceType is string && incoming().invoiceType.size() <= 30)) &&
+                                 (!('placeOfSupply' in incoming()) || (incoming().placeOfSupply is string && incoming().placeOfSupply.size() <= 50)) &&
+                                 incoming().taxableValue is number && incoming().taxableValue >= 0 && incoming().taxableValue <= 1000000000 &&
+                                 incoming().igstAmount is number && incoming().igstAmount >= 0 && incoming().igstAmount <= 200000000 &&
+                                 incoming().cgstAmount is number && incoming().cgstAmount >= 0 && incoming().cgstAmount <= 200000000 &&
+                                 incoming().sgstAmount is number && incoming().sgstAmount >= 0 && incoming().sgstAmount <= 200000000 &&
+                                 incoming().invoiceValue is number && incoming().invoiceValue >= 0 && incoming().invoiceValue <= 1200000000 &&
+                                 (!('createdAt' in incoming()) || (incoming().createdAt is timestamp && incoming().createdAt <= request.time)) &&
+                                 incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(purchaseId);
+      }
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "SellerProfile": {
+      "title": "SellerProfile",
+      "description": "Tea leaf seller business profile used for invoice defaults and Excel GST export headers.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "businessName": {
+          "type": "string",
+          "description": "Trade or legal name of the tea leaf seller (1-120 chars)."
+        },
+        "gstin": {
+          "type": "string",
+          "description": "Optional 15-character Indian GSTIN."
+        },
+        "address": {
+          "type": "string",
+          "description": "Optional business address or garden name."
+        },
+        "defaultRate": {
+          "type": "number",
+          "description": "Default tea leaf sale rate per kg in INR."
+        },
+        "billPrefix": {
+          "type": "string",
+          "description": "Invoice numbering prefix, e.g. RS/26-27/."
+        },
+        "hsnCode": {
+          "type": "string",
+          "description": "Optional HSN code for tea leaves (default 0902)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; clients must submit FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp; clients must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "businessName",
+        "defaultRate",
+        "billPrefix",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaleEntry": {
+      "title": "SaleEntry",
+      "description": "Single monthly GST sales invoice entry for tea leaves with 2.5% CGST and 2.5% SGST.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "monthKey": {
+          "type": "string",
+          "description": "Reporting month in YYYY-MM format."
+        },
+        "date": {
+          "type": "string",
+          "description": "Invoice date in YYYY-MM-DD format matching monthKey."
+        },
+        "billNo": {
+          "type": "string",
+          "description": "Invoice / bill number (1-40 chars)."
+        },
+        "buyerName": {
+          "type": "string",
+          "description": "Optional buyer or party name (0-100 chars)."
+        },
+        "qtyKg": {
+          "type": "number",
+          "description": "Quantity of tea leaves sold in kilograms (> 0)."
+        },
+        "rate": {
+          "type": "number",
+          "description": "Rate per kilogram in INR (> 0)."
+        },
+        "taxableAmount": {
+          "type": "number",
+          "description": "Calculated taxable value (qtyKg * rate) rounded to 2 decimals."
+        },
+        "cgstAmount": {
+          "type": "number",
+          "description": "Calculated CGST @ 2.5% rounded to 2 decimals."
+        },
+        "sgstAmount": {
+          "type": "number",
+          "description": "Calculated SGST @ 2.5% rounded to 2 decimals."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Grand invoice total (taxable + CGST + SGST) rounded to 2 decimals."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; clients must submit FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp; clients must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "monthKey",
+        "date",
+        "billNo",
+        "qtyKg",
+        "rate",
+        "taxableAmount",
+        "cgstAmount",
+        "sgstAmount",
+        "totalAmount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/SellerProfile" },
+      "description": "Per-user tea leaf seller business profile and invoice defaults."
+    },
+    "/users/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleEntry" },
+      "description": "Per-user monthly GST sales invoices for tea leaves."
+    }
+  }
+}
